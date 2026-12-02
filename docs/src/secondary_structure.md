@@ -98,9 +98,10 @@ differences that follow from the definition of the method:
   their residue numbers differ by one. Check the chain identifiers and the numbering of
   structures written by simulation packages (e.g. chains missing or residue numbers
   restarting within a chain).
-- The first and last residues of each chain, and residues missing any of the backbone
-  beads, are assigned to `"C"`. Results may thus differ from those of the original
-  `sirah_ss` command of SIRAH Tools at chain termini.
+- The first and last residues of each connected segment follow the convention of SIRAH 
+  Tools: they take the class of their neighbor and are then confirmed by the hydrogen bond
+  criteria. Chain ends are identified from chain identifiers and residue numbers, so results
+  may differ from SIRAH Tools where the numbering has gaps.
 - Select the protein (e.g. `select(pdb, "protein")`, after `custom_protein_residues!(SIRAH)`)
   to exclude water, ions and lipids. For very large systems (e.g. whole viral capsids),
   the identification of extended residues compares all pairs of candidates, which may be

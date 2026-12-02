@@ -9,7 +9,13 @@ export sirah_ss
 #   J. Chem. Theory Comput. 11, 723-739 (2015). DOI: 10.1021/ct5007746
 #
 # Implemented from the description of the method in the paper (section "Calculated
-# Properties"). The backbone of each residue is represented by the beads GN, GC and GO,
+# Properties"). The treatment of the termini follows the convention of SIRAH Tools:
+#
+#   Machado MR, Pantano S. SIRAH tools: mapping, backmapping and visualization of
+#   coarse-grained models. Bioinformatics 32, 1568-1570 (2016).
+#   DOI: 10.1093/bioinformatics/btw020
+#
+# The backbone of each residue is represented by the beads GN, GC and GO,
 # at the positions of the N, Cα and O atoms.
 #
 
@@ -80,23 +86,22 @@ interaction with a residue that is also in the E region and is more than two pos
 away in the chain (or in another chain). All other residues are assigned to C.
 
 Consecutive residues are connected if they belong to the same chain and their residue
-numbers differ by one. The first and last residues of each connected segment (for which φ
-or ψ is not defined), and residues missing any of the backbone beads, are assigned to C;
-their undefined angles are set to `360.0`.
+numbers differ by one. The first and last residues of each connected segment, for which φ
+or ψ is not defined, follow the convention of SIRAH Tools: they take the class of their
+neighbor in the segment (both residues of a two-residue segment are placed in the E
+region) and are then subject to the same hydrogen bond criteria. Undefined angles are set
+to `360.0`. Isolated residues and residues missing any of the backbone beads are assigned
+to C.
 
 To label the residues by their one-letter codes (e.g. in `secondary_structure_diagram`),
 register the SIRAH residue names with `custom_protein_residues!(SIRAH)`.
 
-The overall assignment is similar to that of DSSP and STRIDE (with their codes grouped
-in three classes), with systematic differences that follow from the definition of the
-method: β strands tend to be slightly longer, helices shorter than about four residues
-are usually not detected, and isolated residues may be assigned to H. See the
-documentation for a comparison with atomistic methods.
-
 !!! note
     This is an independent implementation of the published definition of the method. The
-    original implementation is the `sirah_ss` command of SIRAH Tools (Machado & Pantano,
-    Bioinformatics 32, 1568, 2016), whose results may differ at chain termini.
+    treatment of the termini, not described in the paper, follows the `sirah_ss` command
+    of SIRAH Tools (Machado & Pantano, Bioinformatics 32, 1568, 2016). SIRAH Tools
+    identifies the chain ends from the bonds of the topology, while here they are
+    identified from the chain identifiers and residue numbers.
 
 # Example
 
@@ -170,6 +175,21 @@ function sirah_ss(atoms::AbstractVector{<:Atom})
         end
     end
 
+    # Termini (convention of SIRAH Tools, Machado & Pantano 2016): the first and last
+    # residues of a segment, for which φ or ψ is not defined, take the class of their
+    # neighbor. Two-residue segments are classified as E, so that they can pair with
+    # strands. Single residues remain C. Termini are then confirmed by H-bonds as the others.
+    for k in 1:n
+        complete[k] || continue
+        previous = partner(k, -1)
+        next = partner(k, 1)
+        if isnothing(previous) && !isnothing(next)
+            codes[k] = isnothing(partner(next, 1)) ? "E" : codes[next]
+        elseif !isnothing(previous) && isnothing(next)
+            codes[k] = isnothing(partner(previous, -1)) ? "E" : codes[previous]
+        end
+    end
+
     hbond(acceptor, donor) = _bead_distance(acceptor, donor) <= _SIRAH_HBOND_CUTOFF
 
     # Helix: GO(i)⋯GN(i+4) or GN(i)⋯GO(i-4)
@@ -233,10 +253,9 @@ end
     @test ss isa Vector{SSData}
     @test length(ss) == count(at -> name(at) == "GC", sirah)
     @test all(s -> s.sscode in ("H", "E", "C"), ss)
-    # termini: undefined angles, coil
+    # termini: undefined angles
     @test ss[1].phi == 360.0
     @test ss[end].psi == 360.0
-    @test ss[1].sscode == "C" && ss[end].sscode == "C"
     @test_throws ArgumentError sirah_ss(sirah[1:0])
 
     # Pseudo-SIRAH backbone built from an atomistic structure: the GN, GC and GO beads are
@@ -255,4 +274,22 @@ end
     matched = [stride_codes[(s.chain, s.resnum)] == s.sscode for s in ss_cg if haskey(stride_codes, (s.chain, s.resnum))]
     @test count(matched) / length(matched) > 0.75
     @test any(s -> s.sscode == "H", ss_cg)
+
+    # Termini (SIRAH Tools convention): a short segment starting at a helix, whose ends
+    # take the class of their neighbors
+    helix_residues = findall(s -> s.sscode == "H", ss_cg)
+    first_helix = ss_cg[first(helix_residues)]
+    segment = filter(at -> chain(at) == first_helix.chain &&
+                           first_helix.resnum <= resnum(at) <= first_helix.resnum + 7, cg)
+    ss_segment = sirah_ss(segment)
+    @test ss_segment[1].phi == 360.0
+    @test ss_segment[end].psi == 360.0
+    @test all(s -> s.sscode in ("H", "E", "C"), ss_segment)
+    # An isolated dipeptide is placed in the E region, but has no partner strand: coil
+    dipeptide = filter(at -> chain(at) == first_helix.chain &&
+                             first_helix.resnum <= resnum(at) <= first_helix.resnum + 1, cg)
+    @test [s.sscode for s in sirah_ss(dipeptide)] == ["C", "C"]
+    # A single residue: coil
+    single = filter(at -> chain(at) == first_helix.chain && resnum(at) == first_helix.resnum, cg)
+    @test sirah_ss(single)[1].sscode == "C"
 end
