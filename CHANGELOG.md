@@ -12,6 +12,7 @@ PDBTools.jl Changelog
 
 Version 4.3.0-DEV
 ------------- 
+- ![FEATURE][badge-feature] `secondary_structure` computes the secondary structure of proteins, with the method given by the `method` keyword: `:dssp` (default), `:stride`, or `:sirah`, for structures represented with the SIRAH coarse-grained force field (Darré et al., 2015). `dssp_run` and `stride_run` are kept for backward compatibility.
 - ![FEATURE][badge-feature] Helical wheel diagrams: `helical_wheel` computes the helical wheel of a helix (a `HelicalWheel`), with one value per residue of any property, given as values or computed from a structure; `plot(wheel)` draws it, with the residues colored by their values and the hydrophobic moment (requires a Makie backend, e.g. `using CairoMakie`). `hydrophobic_moment` computes the hydrophobic moment of a helix (as a 2D vector), and `mean_hydrophobicity` the mean hydrophobicity of its residues.
 - ![FEATURE][badge-feature] Hammer-Aitoff projection of structures: `hammer_aitoff_projection` projects the atoms onto a plane, preserving areas, as seen from the center of the structure (a `HammerAitoffProjection`); `hammer_aitoff_map` computes a map of a per-atom property on the projection (a `HammerAitoffMap`), from the atoms or from a projection, and `heatmap(map)` plots it, optionally with contours around chains or groups of atoms (requires a Makie backend, e.g. `using CairoMakie`).
 - ![FEATURE][badge-feature] Secondary structure diagrams: `secondary_structure_diagram` computes the secondary structure (DSSP or STRIDE) of the residues of a protein, with one value per residue (a `SecondaryStructureDiagram`), given as values or computed from a structure; `plot(diagram)` draws it, with helices as ribbons, strands as arrows and loops as bars, colored by the values (requires a Makie backend, e.g. `using CairoMakie`).
@@ -22,7 +23,6 @@ Version 4.3.0-DEV
 - ![FIX][badge-fix] `stride_run`: the original (non-standard) chain names were restored to the wrong residues when STRIDE skipped a residue.
 - ![ENHANCEMENT][badge-enhancement] Calling a function defined in a package extension without loading the package (`PDBTools.test_file` without `LazyArtifacts`) shows which package to load.
 - ![INFO][badge-info] The test files shared with PDBToolsBase (`pdbtools` set) are referenced in the `Artifacts.toml` of PDBTools, such that the tests do not depend on the version of PDBToolsBase. `structure.pdb` now has B-factors in its protein atoms.
-- `sirah_ss`: secondary structure of SIRAH coarse-grained proteins (Darré et al., 2015), in the same format as dssp_run and stride_run.
 
 Version 4.2.0
 ------------- 

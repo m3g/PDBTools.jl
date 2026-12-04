@@ -457,7 +457,7 @@ end
     @test_throws ArgumentError CairoMakie.plot(ds; size = (0, 600))
 
     # only the secondary structure
-    @test CairoMakie.plot(secondary_structure_diagram(dssp_run(atoms))) isa CairoMakie.Figure
+    @test CairoMakie.plot(secondary_structure_diagram(secondary_structure(atoms))) isa CairoMakie.Figure
 
     # into a position of a figure; not into an Axis
     fig = CairoMakie.Figure(; size = (900, 600))

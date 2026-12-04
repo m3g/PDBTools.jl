@@ -25,8 +25,8 @@ d = secondary_structure_diagram(atoms)
 plot(d; colorbar_title = "B-factor")
 ```
 
-The secondary structure is computed with DSSP (`ss_method = :dssp`, default) or STRIDE
-(`ss_method = :stride`). Helices shorter than 4 residues and strands shorter than 3
+The secondary structure is computed with DSSP (`ss_method = :dssp`, default), STRIDE
+(`ss_method = :stride`) or, for SIRAH coarse-grained structures, `ss_method = :sirah`. Helices shorter than 4 residues and strands shorter than 3
 residues are drawn as loops. Each row has 50 residues, and each chain starts a new row,
 labeled on the left (`chain_new_row = true`).
 
@@ -60,17 +60,17 @@ plot(secondary_structure_diagram(atoms, values); colorbar_title = "sin of residu
 
 ## Using a precomputed secondary structure
 
-To avoid computing the secondary structure again, the output of [`dssp_run`](@ref) or
-[`stride_run`](@ref) can be given directly. Without values, only the secondary structure
+To avoid computing the secondary structure again, the output of 
+[`secondary_structure`](@ref) can be given directly. Without values, only the secondary structure
 is drawn:
 
 ```@example ss-diagram
-ss = dssp_run(atoms)
+ss = secondary_structure(atoms)
 plot(secondary_structure_diagram(ss))
 ```
 
 The values are then given as a second argument, one per element of the output of 
-`dssp_run` or `stride_run`, which has one element per protein residue (residues that DSSP
+`secondary_structure`, which has one element per protein residue (residues that DSSP
 or STRIDE cannot classify, e.g. with missing backbone atoms, are assigned as loop or coil):
 
 ```@example ss-diagram
