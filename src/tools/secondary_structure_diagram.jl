@@ -8,7 +8,7 @@ Secondary structure of a protein, with (optionally) one value per residue, as co
 `using CairoMakie`).
 
 # Fields
-- `ss::Vector{SSData}`: secondary structure of each residue (see [`dssp_run`](@ref)).
+- `ss::Vector{SSData}`: secondary structure of each residue (see [`secondary_structure`](@ref)).
 - `values::Union{Nothing,Vector{Float64}}`: value of each residue, or `nothing`.
 
 """
@@ -39,8 +39,8 @@ with `plot(diagram)` (requires a Makie backend, e.g. `using CairoMakie`).
 
 # Input
 
-- `atoms`: the secondary structure is computed with [`dssp_run`](@ref) (`ss_method = :dssp`,
-  default) or [`stride_run`](@ref) (`ss_method = :stride`). The value of each residue is
+- `atoms`: the secondary structure is computed with [`secondary_structure`](@ref), with the
+  method given by `ss_method` (`:dssp`, default, `:stride` or `:sirah`). The value of each residue is
   `aggregate(property, residue)`: `property` is computed for each atom, and combined for the
   residue with `aggregate`:
   - `property`: function applied to each atom (default: `beta`; can be `occup`, `charge`,
@@ -49,7 +49,7 @@ with `plot(diagram)` (requires a Makie backend, e.g. `using CairoMakie`).
     additive properties (e.g. atomic contributions to a coordination number). Any function
     with the `aggregate(f, collection)` form can be used, as `maximum` or `minimum`.
 - `atoms, values`: one value per residue, in the order of `eachresidue(atoms)`.
-- `ss`: the output of [`dssp_run`](@ref) or [`stride_run`](@ref), such that the secondary
+- `ss`: the output of [`secondary_structure`](@ref), such that the secondary
   structure is not computed again, and optionally the `values`, one per element of `ss`.
   Without values, only the secondary structure is drawn.
 
@@ -67,7 +67,7 @@ SecondaryStructureDiagram of 104 residues (1 chain), with values in [13.1, 26.36
 
 julia> plot(d; colorbar_title = "B-factor")
 
-julia> ss = dssp_run(atoms);
+julia> ss = secondary_structure(atoms);
 
 julia> plot(secondary_structure_diagram(ss)) # only the secondary structure
 ```
@@ -106,16 +106,11 @@ function secondary_structure_diagram(atoms::AbstractVector{<:Atom}, values::Abst
 end
 
 function _secondary_structure_diagram(atoms, residues, values, ss_method)
-    ss = if ss_method == :dssp
-        dssp_run(atoms)
-    elseif ss_method == :stride
-        stride_run(atoms)
-    else
-        throw(ArgumentError("ss_method must be :dssp or :stride, got :$ss_method"))
-    end
-    # The output of dssp_run and stride_run has one element per protein residue, in order
+    ss = secondary_structure(atoms; method = ss_method)
+    # The output of secondary_structure has one element per protein residue, in order
     # (only of the first model, for DSSP): non-protein residues have no secondary structure.
-    ss_values = values[findall(r -> isprotein(first(r)), residues)][1:length(ss)]
+    has_ss = ss_method == :sirah ? _is_sirah_protein_residue : r -> isprotein(first(r))
+    ss_values = values[findall(has_ss, residues)][1:length(ss)]
     return SecondaryStructureDiagram(ss, ss_values)
 end
 
@@ -147,11 +142,17 @@ end
     @test secondary_structure_diagram(atoms, values).values == values
     @test occursin("SecondaryStructureDiagram of 104 residues (1 chain), with values", sprint(show, MIME"text/plain"(), d))
 
-    # from the output of dssp_run
-    ss = dssp_run(atoms)
+    # from the output of secondary_structure
+    ss = secondary_structure(atoms)
     @test isnothing(secondary_structure_diagram(ss).values)
     @test occursin("without values", sprint(show, MIME"text/plain"(), secondary_structure_diagram(ss)))
     @test secondary_structure_diagram(ss, 1:length(ss)).values == collect(1.0:length(ss))
+
+    # SIRAH coarse-grained structure
+    sirah = read_pdb(PDBTools.test_file("sirah.pdb"))
+    d = secondary_structure_diagram(sirah; ss_method = :sirah)
+    @test d.ss == secondary_structure(sirah; method = :sirah)
+    @test length(d.values) == length(d.ss)
 
     # non-protein residues are ignored
     pdb = read_pdb(PDBTools.test_file("structure.pdb"), "protein or resname SOD")

@@ -8,7 +8,9 @@ using ProteinSecondaryStructures:
     ss_number,
     SSData
 
-export stride_run, dssp_run, ss_composition, ss_name, ss_number, SSData
+export secondary_structure, ss_composition, ss_name, ss_number, SSData
+# Kept for backward compatibility: use `secondary_structure` instead.
+export stride_run, dssp_run
 
 #= 
 
@@ -47,7 +49,7 @@ function _chain_map(i)
         c = ('\x21':'\x7e')[i]
     else
         throw(ArgumentError(("""\n
-            Number of chains greater than 94 not supported by stride. Use dssp_run instead.
+            Number of chains greater than 94 not supported by stride. Use `method = :dssp` instead.
 
         """)))
     end
@@ -93,13 +95,23 @@ end
 
 
 """
-    stride_run(atoms::AbstractVector{<:PDBTools.Atom})
+    secondary_structure(atoms::AbstractVector{<:Atom}; method::Symbol = :dssp)
 
-Run STRIDE secondary structure assignment on the provided array of atoms.
+Compute the secondary structure of a protein. Returns a `Vector{SSData}`, with one element
+per protein residue of `atoms`, in the order of the residues.
 
-The output has one element per protein residue of `atoms`, in the order of the residues.
-Residues that STRIDE cannot classify (e.g. residues with missing backbone atoms) are
-assigned as coil (`"C"`), with undefined dihedral angles (`360.0`), and a warning is shown.
+# Methods
+
+- `:dssp` (default): DSSP. Only the first model of the structure is considered.
+- `:stride`: STRIDE.
+- `:sirah`: for proteins represented with the SIRAH coarse-grained force field, from the 
+  positions of the `GN`, `GC` and `GO` backbone beads, as defined by Darré et al.
+  (J. Chem. Theory Comput. 11, 723, 2015). The residues are assigned as helix (`"H"`),
+  extended (`"E"`) or coil (`"C"`).
+
+Residues that DSSP or STRIDE cannot classify (e.g. residues with missing backbone atoms) are
+assigned as loop (`" "`, DSSP) or coil (`"C"`, STRIDE), with undefined dihedral angles (`0.0` 
+in DSSP, `360.0` in STRIDE), and a warning is shown.
 
 # Example
 
@@ -110,7 +122,16 @@ julia> atoms = read_pdb(PDBTools.test_file("structure.pdb"), "protein");
 
 julia> atoms[1458].name = "O"; # Terminal residue has non-standard atom name
 
-julia> ss = stride_run(atoms)
+julia> secondary_structure(atoms)
+104-element Vector{SSData}:
+ SSData("ALA", "A", 1, " ", 0.0, 64.1)
+ SSData("CYS", "A", 2, " ", -36.7, 125.5)
+ SSData("ASP", "A", 3, " ", -125.6, -10.4)
+ ⋮
+ SSData("CYS", "A", 103, " ", -56.5, -168.8)
+ SSData("THR", "A", 104, " ", -110.7, 0.0)
+
+julia> secondary_structure(atoms; method = :stride)
 104-element Vector{SSData}:
  SSData("ALA", "A", 1, "C", 360.0, 64.07)
  SSData("CYS", "A", 2, "T", -36.7, 125.51)
@@ -121,6 +142,19 @@ julia> ss = stride_run(atoms)
 ```
 
 """
+function secondary_structure(atoms::AbstractVector{<:Atom}; method::Symbol = :dssp)
+    if method == :dssp
+        return dssp_run(atoms)
+    elseif method == :stride
+        return stride_run(atoms)
+    elseif method == :sirah
+        return _sirah_ss(atoms)
+    else
+        throw(ArgumentError("method must be :dssp, :stride or :sirah, got :$method"))
+    end
+end
+
+# Method of `secondary_structure` for `method = :stride`
 function ProteinSecondaryStructures.stride_run(atoms::AbstractVector{<:Atom})
     ats_new = _set_pdb(atoms)
     # Possibly remove non-standard chain names coming from CIF data
@@ -149,36 +183,7 @@ function ProteinSecondaryStructures.stride_run(atoms::AbstractVector{<:Atom})
     return ss
 end
 
-"""
-    dssp_run(atoms::AbstractVector{<:PDBTools.Atom})
-
-Run DSSP secondary structure assignment on the provided array of atoms.
-
-The output has one element per protein residue of `atoms`, in the order of the residues.
-Residues that DSSP cannot classify (e.g. residues with missing backbone atoms) are
-assigned as loop (`" "`), with undefined dihedral angles (`0.0`), and a warning is shown.
-DSSP considers only the first model of the structure.
-
-# Example
-
-```jldoctest
-julia> using PDBTools, LazyArtifacts
-
-julia> atoms = read_pdb(PDBTools.test_file("structure.pdb"), "protein");
-
-julia> atoms[1458].name = "O"; # Terminal residue has non-standard atom name
-
-julia> ss = dssp_run(atoms)
-104-element Vector{SSData}:
- SSData("ALA", "A", 1, " ", 0.0, 64.1)
- SSData("CYS", "A", 2, " ", -36.7, 125.5)
- SSData("ASP", "A", 3, " ", -125.6, -10.4)
- ⋮
- SSData("CYS", "A", 103, " ", -56.5, -168.8)
- SSData("THR", "A", 104, " ", -110.7, 0.0)
-```
-
-"""
+# Method of `secondary_structure` for `method = :dssp`
 function ProteinSecondaryStructures.dssp_run(atoms::AbstractVector{<:Atom})
     ats_new = _set_pdb(atoms)
     # DSSP only considers the first model of the structure
@@ -200,6 +205,10 @@ end
     ats = read_pdb(PDBTools.test_file("structure.pdb"), "protein")
     ss_stride = stride_run(ats)
     ss_dssp = dssp_run(ats)
+    @test secondary_structure(ats) == ss_dssp
+    @test secondary_structure(ats; method = :dssp) == ss_dssp
+    @test secondary_structure(ats; method = :stride) == ss_stride
+    @test_throws ArgumentError secondary_structure(ats; method = :foo)
     @test length(ss_stride) == 104
     @test length(ss_dssp) == 104
     @test ss_composition(ss_stride) == Dict("310 helix" => 0, "bend" => 0, "turn" => 36, "beta bridge" => 4, "kappa helix" => 0, "pi helix" => 0, "beta strand" => 21, "alpha helix" => 17, "loop" => 0, "coil" => 26)
