@@ -10,6 +10,9 @@ PDBTools.jl Changelog
 [badge-fix]: https://img.shields.io/badge/Fix-purple.svg
 [badge-info]: https://img.shields.io/badge/Info-gray.svg
 
+Version 4.3.1-DEV
+------------- 
+
 Version 4.3.0
 ------------- 
 - ![FEATURE][badge-feature] `secondary_structure` computes the secondary structure of proteins, with the method given by the `method` keyword: `:dssp` (default), `:stride`, or `:sirah`, for structures represented with the SIRAH coarse-grained force field (Darré et al., 2015). `dssp_run` and `stride_run` are kept for backward compatibility.
