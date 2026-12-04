@@ -10,7 +10,7 @@ PDBTools.jl Changelog
 [badge-fix]: https://img.shields.io/badge/Fix-purple.svg
 [badge-info]: https://img.shields.io/badge/Info-gray.svg
 
-Version 4.3.0-DEV
+Version 4.3.0
 ------------- 
 - ![FEATURE][badge-feature] `secondary_structure` computes the secondary structure of proteins, with the method given by the `method` keyword: `:dssp` (default), `:stride`, or `:sirah`, for structures represented with the SIRAH coarse-grained force field (Darré et al., 2015). `dssp_run` and `stride_run` are kept for backward compatibility.
 - ![FEATURE][badge-feature] Helical wheel diagrams: `helical_wheel` computes the helical wheel of a helix (a `HelicalWheel`), with one value per residue of any property, given as values or computed from a structure; `plot(wheel)` draws it, with the residues colored by their values and the hydrophobic moment (requires a Makie backend, e.g. `using CairoMakie`). `hydrophobic_moment` computes the hydrophobic moment of a helix (as a 2D vector), and `mean_hydrophobicity` the mean hydrophobicity of its residues.
