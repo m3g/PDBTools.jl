@@ -27,8 +27,13 @@ plot(d; colorbar_title = "B-factor")
 
 The secondary structure is computed with DSSP (`ss_method = :dssp`, default), STRIDE
 (`ss_method = :stride`) or, for SIRAH coarse-grained structures, `ss_method = :sirah`. Helices shorter than 4 residues and strands shorter than 3
-residues are drawn as loops. Each row has 50 residues, and each chain starts a new row,
-labeled on the left (`chain_new_row = true`).
+residues are drawn as loops. Each row has up to 50 residues (`residues_per_row = 50`), and
+each chain starts a new row, labeled on the left (`chain_new_row = true`). The height of the
+drawing area of each row is 60 pt; use a smaller `row_height` for thinner diagrams:
+
+```@example ss-diagram
+plot(d; residues_per_row = 35, row_height = 25, colorbar_title = "B-factor")
+```
 
 The value of each residue is computed from a per-atom property (`property`, by default the
 `beta` field of the atoms), combined for each residue by `aggregate`, as
@@ -80,7 +85,7 @@ plot(secondary_structure_diagram(ss, values); colorbar_title = "B-factor")
 
 ## Saving
 
-The figure has a fixed layout (rows of 50 residues, ≈ 24 cm wide, and a 12 pt font), so
+The figure has a fixed layout (by default, rows of 50 residues, ≈ 24 cm wide, and a 12 pt font), so
 that all diagrams come out identical. To keep the sizes in typographic points, save it as
 SVG with CairoMakie and `pt_per_unit = 1` (with another backend, call 
 `CairoMakie.activate!()` before saving). With `pt_per_unit = 2/3`, the figure has the width

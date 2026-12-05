@@ -12,6 +12,7 @@ PDBTools.jl Changelog
 
 Version 4.3.1-DEV
 ------------- 
+- ![ENHANCEMENT][badge-enhancement] `plot(::SecondaryStructureDiagram)`: new `residues_per_row` (default 50) and `row_height` (default 60 pt) keywords, to set the number of residues in each row and the height of the rows (e.g. for thinner diagrams).
 
 Version 4.3.0
 ------------- 
