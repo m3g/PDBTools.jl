@@ -2,11 +2,11 @@
 # Secondary structure diagrams: plot(::SecondaryStructureDiagram)
 #
 # --- Fixed layout of the figure (units = typographic points; 72 pt = 1 inch) ---
-# Rows of 50 residues × 13.5 pt = 675 pt ≈ 24 cm, with a 12 pt font. Saved with
+# Default: rows of 50 residues × 13.5 pt = 675 pt ≈ 24 cm, with a 12 pt font. Saved with
 # `pt_per_unit = 2/3`, the width is that of a full page (≈ 16 cm), with an 8 pt font.
-const RESIDUES_PER_ROW = 50    # residues per row
+const RESIDUES_PER_ROW = 50    # default number of residues per row
 const PT_PER_RESIDUE = 13.5    # width of each residue (50 × 13.5 = 675 pt)
-const ROW_HEIGHT = 60.0        # height of the drawing area of each row (without labels)
+const ROW_HEIGHT = 60.0        # default height of the drawing area of each row (without labels)
 const ROW_GAP = 6.0            # space between rows
 const FONTSIZE = 12            # font size, in pt
 const STROKEWIDTH = 0.75       # outline of the elements, in pt
@@ -129,9 +129,9 @@ residues are drawn as loops.
 
 # Layout
 
-The figure has a fixed layout, so that all diagrams come out identical: 50 residues per
-row, 13.5 pt per residue (≈ 24 cm wide rows) and a 12 pt font. The height grows with the
-number of rows. To keep the sizes in typographic points, save it as SVG with CairoMakie:
+The figure has a fixed layout, so that all diagrams come out identical: by default, 50
+residues per row, 13.5 pt per residue (≈ 24 cm wide rows), 60 pt high rows and a 12 pt
+font. The height grows with the number of rows. To keep the sizes in typographic points, save it as SVG with CairoMakie:
 `CairoMakie.save("diagram.svg", fig; pt_per_unit = 1)`. With `pt_per_unit = 2/3`, the
 figure has the width of a full page (≈ 16 cm), with an 8 pt font.
 
@@ -155,6 +155,11 @@ figure has the width of a full page (≈ 16 cm), with an 8 pt font.
 - `normalize_per_chain = false`: divide the values of each chain by the maximum absolute
   value of that chain.
 - `chain_new_row = true`: each chain starts in a new row, labeled on the left.
+- `residues_per_row = 50`: maximum number of residues in each row. The width of the
+  rows changes accordingly (13.5 pt per residue).
+- `row_height = 60`: height of the drawing area of each row (without the residue
+  labels), in pt. Smaller values give thinner diagrams. Ignored when `size` is given or when
+  the diagram is drawn into a position of a figure, where the rows fill the available space.
 - `background_color = :white`: background of the figure (e.g. `:transparent`).
 - `font = nothing`: font of the labels (default: New Computer Modern, distributed with Makie).
 - `size = nothing`: size of the figure, as `(width, height)`, in pt. By default, the
@@ -222,8 +227,12 @@ function _draw_ss!(gl::GridLayout, d::SecondaryStructureDiagram;
     signed_tolerance::Real = 1e-6,
     normalize_per_chain::Bool = false,
     chain_new_row::Bool = true,
+    residues_per_row::Integer = RESIDUES_PER_ROW,
+    row_height::Real = ROW_HEIGHT,
     background_color = :white,
 )
+    residues_per_row > 0 || throw(ArgumentError("residues_per_row must be positive, got $residues_per_row"))
+    row_height > 0 || throw(ArgumentError("row_height must be positive, got $row_height"))
     ss = d.ss
     nres = length(ss)
     nres > 0 || throw(ArgumentError("The secondary structure data is empty."))
@@ -324,8 +333,8 @@ function _draw_ss!(gl::GridLayout, d::SecondaryStructureDiagram;
     # --- Rows of the figure ---
     blocks = chain_new_row ? chain_blocks : [1:nres]
     rows = UnitRange{Int}[]
-    for b in blocks, lo in first(b):RESIDUES_PER_ROW:last(b)
-        push!(rows, lo:min(lo + RESIDUES_PER_ROW - 1, last(b)))
+    for b in blocks, lo in first(b):residues_per_row:last(b)
+        push!(rows, lo:min(lo + residues_per_row - 1, last(b)))
     end
     ncols = maximum(length, rows)
 
@@ -337,7 +346,7 @@ function _draw_ss!(gl::GridLayout, d::SecondaryStructureDiagram;
         off = first(idx) - 1
         n = length(idx)
         ax = Axis(gl[r, 1];
-            (fixed ? (; width = xspan * PT_PER_RESIDUE, height = ROW_HEIGHT) : (;))...,
+            (fixed ? (; width = xspan * PT_PER_RESIDUE, height = row_height) : (;))...,
             xticks = (collect(1:n) .+ 0.5, labels[idx]),
             xticklabelrotation = pi / 2,
             ylabel = (multichain && chain_new_row) ? "Chain $(chains[first(idx)])" : "",
@@ -450,6 +459,14 @@ end
         colormap = :viridis, background_color = :transparent, font = "Arial") isa CairoMakie.Figure
     @test CairoMakie.plot(ds; normalize_per_chain = true) isa CairoMakie.Figure
     @test CairoMakie.plot(ds; chain_new_row = false, colorbar = false) isa CairoMakie.Figure
+    # number of residues per row and height of the rows
+    w0, h0 = Tuple(CairoMakie.plot(ds).scene.viewport[].widths)
+    w1, h1 = Tuple(CairoMakie.plot(ds; residues_per_row = 30).scene.viewport[].widths)
+    @test w1 < w0 && h1 > h0 # 104 residues: 3 rows of 50 → 4 rows of 30
+    w2, h2 = Tuple(CairoMakie.plot(ds; row_height = 20).scene.viewport[].widths)
+    @test w2 == w0 && h2 < h0
+    @test_throws ArgumentError CairoMakie.plot(ds; residues_per_row = 0)
+    @test_throws ArgumentError CairoMakie.plot(ds; row_height = 0)
     # fixed size by default; a given size is respected
     fig = CairoMakie.plot(ds; size = (800, 600))
     @test Tuple(fig.scene.viewport[].widths) == (800, 600)
