@@ -12,6 +12,8 @@ PDBTools.jl Changelog
 
 Version 4.4.1-DEV
 ------------- 
+- ![ENHANCEMENT][badge-enhancement] `plot(::SecondaryStructureDiagram)`: without values, the residues are colored by their secondary structure class ("Structure" coloring of VMD), with a legend, instead of in grey. The colors are set with the new `ss_colors` keyword, and the legend is removed with `legend = false`.
+- ![ENHANCEMENT][badge-enhancement] `secondary_structure_diagram(atoms; property = nothing)` computes a diagram without values (colored by secondary structure class when plotted).
 
 Version 4.4.0
 ------------- 

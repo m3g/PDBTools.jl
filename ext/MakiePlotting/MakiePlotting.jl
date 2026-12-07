@@ -17,7 +17,7 @@ using PDBTools
 using PDBTools: Atom, SSData, SecondaryStructureDiagram, HelicalWheel, HammerAitoffMap, ContactMap, Ramachandran
 import Makie
 using SparseArrays: findnz
-using Makie: Figure, Axis, Colorbar, GridLayout, GridPosition, GridSubposition, Point2f, Vec2f,
+using Makie: Figure, Axis, Colorbar, Legend, PolyElement, GridLayout, GridPosition, GridSubposition, Point2f, Vec2f,
     poly!, lines!, scatter!, text!, contour!, contourf!, arrows2d!,
     limits!, hidespines!, hidedecorations!, rowgap!, resize_to_layout!, cgrad, DataAspect
 
