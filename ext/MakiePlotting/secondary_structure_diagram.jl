@@ -161,7 +161,7 @@ figure has the width of a full page (≈ 16 cm), with an 8 pt font.
   values. By default, the "Structure" coloring of VMD: alpha helix purple, 3-10 helix blue,
   π helix red, kappa helix orange, β strand yellow, β bridge tan, turn cyan, and bend,
   loop and coil white. A `Dict` (e.g. `Dict("H" => :red, "E" => :blue)`) replaces the
-  colors of the given codes (see [`ss_name`](@ref)), and a single color (e.g. `:grey85`)
+  colors of the given codes (the codes of `ss_name`), and a single color (e.g. `:grey85`)
   is used for all residues. The color is that of the class assigned by the method, also
   for short helices and strands drawn as loops.
 - `legend = true`: legend of the secondary structure classes below the rows (only when
