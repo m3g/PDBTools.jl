@@ -124,6 +124,22 @@ heatmap(map; contours = :group, groupfun = at -> groups[chain(at)])
 
 The figure can be saved with `CairoMakie.save("map.png", fig)`.
 
+## Animations
+
+A vector of maps, for example of a property along a simulation, is animated with
+[`animation`](@ref), with the same color scale in all frames: with CairoMakie it returns a
+video, and with GLMakie a figure with a slider that selects the frame. If the atoms do not
+move, the projection can be computed only once:
+
+```julia
+maps = [hammer_aitoff_map(proj, values; nbins = 100) for values in values_per_frame]
+video = animation(maps; contours = :chain, colorbar_title = "property")
+CairoMakie.save("maps.mp4", video)
+```
+
+With the maps of the frames of a trajectory, the projection of each frame is computed from
+the positions of its atoms.
+
 ## Reference
 
 ```@docs

@@ -140,6 +140,20 @@ of `hydrophobic_moment`, `mean_hydrophobicity` and `helical_wheel`.
 
 [^1]: J. Fauchère and V. Pliska, *Hydrophobic parameters π of amino-acid side chains from the partitioning of N-acetyl-amino-acid amides*, Eur. J. Med. Chem. **18**, 369-375 (1983).
 
+## Animations
+
+A vector of wheels of the same helix, with values that change (for example, along a
+simulation), is animated with [`animation`](@ref): with CairoMakie it returns a video, and with
+GLMakie a figure with a slider that selects the frame. With `normalize = true` (default),
+the values of all frames are normalized together (with their overall minimum and maximum),
+such that the colors of different frames can be compared:
+
+```julia
+wheels = [helical_wheel(seq, values) for values in values_per_frame]
+video = animation(wheels; colorbar_title = "property")
+CairoMakie.save("wheels.mp4", video)
+```
+
 ## Reference
 
 ```@docs

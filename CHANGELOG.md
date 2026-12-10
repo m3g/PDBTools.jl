@@ -16,6 +16,7 @@ Version 4.4.1-DEV
 Version 4.4.0
 ------------- 
 - ![FEATURE][badge-feature] `plot(::SecondaryStructureDiagram)`: new `residues_per_row` (default 50) and `row_height` (default 60 pt) keywords, to set the number of residues in each row and the height of the rows (e.g. for thinner diagrams).
+- ![FEATURE][badge-feature] `animation(frames)` animates a vector of secondary structure diagrams, helical wheels or Hammer-Aitoff maps (e.g. with values that change along a simulation), with the same color scale in all frames (or, with `color_normalization = :frame`, a color scale per frame). With an interactive Makie backend (`GLMakie`, `WGLMakie`), it returns a figure with a slider that selects the frame; otherwise (`CairoMakie`), a video, that is saved with `save` (e.g. as MP4 or GIF).
 
 Version 4.3.0
 ------------- 

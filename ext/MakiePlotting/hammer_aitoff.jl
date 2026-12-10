@@ -46,18 +46,33 @@ function Makie.heatmap(map::HammerAitoffMap; size = (700, 400), font = nothing, 
     return fig
 end
 
-function Makie.heatmap(gp::GridPos, map::HammerAitoffMap;
+function Makie.heatmap(gp::GridPos, map::HammerAitoffMap; kwargs...)
+    gl = GridLayout(gp)
+    _draw_hammer_aitoff!(gl, map; kwargs...)
+    return gl
+end
+
+# Draws the map and its color bar into the layout `gl`. Returns the plot of the map.
+function _draw_hammer_aitoff!(gl::GridLayout, map::HammerAitoffMap;
     colorbar::Bool = true,
     colorbar_title::AbstractString = "",
     title::AbstractString = "",
     kwargs...,
 )
-    gl = GridLayout(gp)
     ax = Axis(gl[1, 1]; title, aspect = DataAspect())
     hidedecorations!(ax)
     plt = Makie.heatmap!(ax, map; kwargs...)
     colorbar && Colorbar(gl[1, 2], plt; label = colorbar_title)
-    return gl
+    return plt
+end
+
+# Limits of the color scale (widened if all values are equal)
+function _hammer_aitoff_limits(map::HammerAitoffMap, clims)
+    lo, hi = isnothing(clims) ? PDBTools._finite_extrema(map.values) : clims
+    if lo == hi # all values equal
+        lo, hi = lo - 0.5, hi + 0.5
+    end
+    return (lo, hi)
 end
 
 function Makie.heatmap!(ax::Axis, map::HammerAitoffMap;
@@ -70,10 +85,7 @@ function Makie.heatmap!(ax::Axis, map::HammerAitoffMap;
     if !(contours in (:none, :chain, :chains, :group))
         throw(ArgumentError("contours must be :none, :chain (or :chains) or :group, got $contours"))
     end
-    lo, hi = isnothing(clims) ? PDBTools._finite_extrema(map.values) : clims
-    if lo == hi # all values equal
-        lo, hi = lo - 0.5, hi + 0.5
-    end
+    lo, hi = _hammer_aitoff_limits(map, clims)
     # values[j, i] is the value of the bin with center (xbin[i], ybin[j])
     plt = contourf!(ax, map.xbin, map.ybin, permutedims(map.values);
         levels = range(lo, hi; length = 16),
@@ -101,6 +113,42 @@ function Makie.heatmap!(ax::Axis, map::HammerAitoffMap;
     return plt
 end
 
+#
+# Animations of Hammer-Aitoff maps (see animation.jl)
+#
+function _animation_setup(frames::AbstractVector{<:HammerAitoffMap}, color_normalization::Symbol;
+    clims = nothing,
+    kwargs...,
+)
+    # Same color scale in all frames: the limits are those of the values of all frames
+    if color_normalization == :global && isnothing(clims)
+        clims = PDBTools._finite_extrema(reduce(vcat, vec(m.values) for m in frames))
+    end
+    return frames, (; clims, kwargs...)
+end
+
+function _animation_figure(::HammerAitoffMap; size = (700, 400), font = nothing, fontsize = 14, kwargs...)
+    return _figure(; size, font, fontsize), false, (; kwargs...)
+end
+
+# Draws the frame, and returns what is needed to update the map in place
+function _draw_frame!(gl::GridLayout, map::HammerAitoffMap; clims = nothing, kwargs...)
+    plt = _draw_hammer_aitoff!(gl, map; clims, kwargs...)
+    return (; x = map.projection.x, y = map.projection.y, xbin = map.xbin, ybin = map.ybin,
+        limits = _hammer_aitoff_limits(map, clims), plt)
+end
+
+# If the atoms are at the same positions in the projection (thus with the same bins and
+# contours) and the limits of the color scale are the same, only the values of the map are
+# updated
+function _update_frame!(drawn, map::HammerAitoffMap; clims = nothing, _...)
+    p = map.projection
+    (p.x == drawn.x && p.y == drawn.y && map.xbin == drawn.xbin && map.ybin == drawn.ybin) || return false
+    _hammer_aitoff_limits(map, clims) == drawn.limits || return false
+    Makie.update!(drawn.plt, map.xbin, map.ybin, permutedims(map.values))
+    return true
+end
+
 @testitem "heatmap(::HammerAitoffMap)" begin
     using PDBTools, LazyArtifacts
     import CairoMakie
@@ -125,4 +173,38 @@ end
     fig = CairoMakie.Figure()
     @test CairoMakie.heatmap(fig[1, 1], map) isa CairoMakie.GridLayout
     @test CairoMakie.heatmap!(CairoMakie.Axis(fig[2, 1]), map; clims = (0, 50)) isa CairoMakie.AbstractPlot
+end
+
+@testitem "animation(::Vector{HammerAitoffMap})" begin
+    using PDBTools, LazyArtifacts
+    import CairoMakie
+    ext = Base.get_extension(PDBTools, :MakiePlotting)
+    atoms = read_pdb(PDBTools.test_file("structure.pdb"), "protein")
+    projection = hammer_aitoff_projection(atoms)
+    frames = [hammer_aitoff_map(projection, k .* beta.(atoms); nbins = 20) for k in (1, 2)]
+
+    # global color scale: limits from the values of all frames
+    _, kw = ext._animation_setup(frames, :global)
+    @test kw.clims == PDBTools._finite_extrema(vcat(vec(frames[1].values), vec(frames[2].values)))
+    @test ext._animation_setup(frames, :global; clims = (0, 1))[2].clims == (0, 1)
+    @test isnothing(ext._animation_setup(frames, :frame)[2].clims)
+
+    @test animation(frames; contours = :chain, colorbar_title = "B-factor") isa CairoMakie.Makie.VideoStream
+    # slider: same projection and color scale, only the map is updated (same axis)
+    fig = animation(frames; interactive = true)
+    ax = only(filter(b -> b isa CairoMakie.Axis, fig.content))
+    plt = only(filter(p -> p isa CairoMakie.Contourf, ax.scene.plots))
+    CairoMakie.set_close_to!(only(filter(b -> b isa CairoMakie.Slider, fig.content)), 2)
+    @test only(filter(b -> b isa CairoMakie.Axis, fig.content)) === ax
+    @test isequal(plt[3][], Float32.(permutedims(frames[2].values)))
+    # different projections (atoms moved): drawn again
+    moved = copy.(atoms)
+    for at in moved
+        at.x += 0.5 * at.y
+    end
+    fig = animation([frames[1], hammer_aitoff_map(moved, beta.(moved); nbins = 20)]; interactive = true)
+    ax = only(filter(b -> b isa CairoMakie.Axis, fig.content))
+    CairoMakie.set_close_to!(only(filter(b -> b isa CairoMakie.Slider, fig.content)), 2)
+    @test only(filter(b -> b isa CairoMakie.Axis, fig.content)) !== ax
+    @test_throws ArgumentError animation(frames; contours = :residue)
 end

@@ -9,6 +9,7 @@
 #
 const _extension_functions = (
     (f = test_file, ext = :TestFilesExt, requires = "the LazyArtifacts package", pkg = "LazyArtifacts"),
+    (f = animation, ext = :MakiePlotting, requires = "a Makie backend", pkg = "CairoMakie # or GLMakie, for an interactive figure"),
 )
 
 function _extension_error_hint(io, exc, argtypes, kwargs)
@@ -33,6 +34,13 @@ end
     msg = sprint(PDBTools._extension_error_hint, exc, (String,), (;))
     if isnothing(Base.get_extension(PDBTools, :TestFilesExt))
         @test occursin("using LazyArtifacts", msg)
+    else
+        @test isempty(msg)
+    end
+    exc = MethodError(PDBTools.animation, ([1],))
+    msg = sprint(PDBTools._extension_error_hint, exc, (Vector{Int},), (;))
+    if isnothing(Base.get_extension(PDBTools, :MakiePlotting))
+        @test occursin("using CairoMakie", msg)
     else
         @test isempty(msg)
     end

@@ -133,10 +133,47 @@ fig2 = plot(secondary_structure_diagram(atoms2, values2); color_limit = 2.0)
 With `normalize_per_chain = true`, the values of each chain are divided by the maximum
 absolute value of that chain.
 
+## Animations
+
+A vector of diagrams, for example with values that change along a simulation, is animated
+with [`animation`](@ref). All frames share the same color scale (`color_normalization = :global`),
+computed from the values of all frames, such that the colors of different frames can be
+compared; with `color_normalization = :frame`, each frame has its own color scale.
+
+With CairoMakie, `animation` returns a video, which is saved with `CairoMakie.save`, as MP4
+or GIF. Here, a wave travels along the sequence, and the frames are labeled by the phase of
+the wave (the secondary structure, `ss`, is computed only once):
+
+```@example ss-diagram
+phases = range(0, 2π; length = 25)[1:end-1]
+frames = [secondary_structure_diagram(ss, [sin(i / 10 - t) for i in 1:nres]) for t in phases]
+video = animation(frames;
+    frame_labels = ["phase = $(round(t; digits = 2))" for t in phases],
+    framerate = 6,
+    colorbar_title = "value",
+)
+CairoMakie.save("ss_animation.mp4", video)
+nothing # hide
+```
+
+![](ss_animation.mp4)
+
+With an interactive backend (`GLMakie`, or `WGLMakie` in notebooks), the same call returns a
+figure with a slider, which selects the frame shown:
+
+```julia
+using GLMakie
+fig = animation(frames; colorbar_title = "value")
+```
+
+The keyword arguments of `plot` (e.g. `colormap`, `color_scale`, `residues_per_row`) are
+used in all frames, and the color limits given (e.g. `color_limit`) apply to all frames.
+
 ## Reference
 
 ```@docs
 secondary_structure_diagram
 SecondaryStructureDiagram
 plot(::SecondaryStructureDiagram)
+animation
 ```
