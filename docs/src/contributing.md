@@ -67,6 +67,13 @@ Plotting functions return the figure, and do not save it: users save figures wit
 `CairoMakie.save` (so there are no `output` or `outfile` keywords). The plots with `Plots.jl`
 of the `PlotsPlotting` extension are deprecated, and do not receive new features.
 
+[`animation`](@ref) animates a vector of results of the same type, with the same color scale in
+all frames (in `ext/MakiePlotting/animation.jl`). To support a type, define the internal
+methods described at the top of that file: `_animation_setup` (the keywords of the plot that
+fix the color scale of all frames), `_animation_figure` (the figure), `_draw_frame!` (the
+drawing of one frame into a layout) and, optionally, `_update_frame!` (to update the frame
+drawn in place, e.g. only its colors, which makes the slider of the interactive figure fast).
+
 ### One quantity per function
 
 If two quantities are computed, prefer two functions, each returning one quantity, to a 

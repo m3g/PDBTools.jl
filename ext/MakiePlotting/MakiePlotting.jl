@@ -47,5 +47,6 @@ include("./hammer_aitoff.jl")
 include("./helical_wheel.jl")
 include("./contacts.jl")
 include("./ramachandran.jl")
+include("./animation.jl")
 
 end # module MakiePlotting

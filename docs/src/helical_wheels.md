@@ -12,7 +12,8 @@ for example, which face interacts with the membrane, the solvent or another prot
 
 ## Drawing a helical wheel
 
-[`helical_wheel`](@ref) receives the sequence of the helix (one-letter codes) and one
+[`helical_wheel`](@ref) receives the sequence of the helix (a string of one-letter codes,
+or a vector of one- or three-letter codes, as returned by [`getseq`](@ref)) and one
 value per residue, in the same order. Any property can be used: coordination numbers,
 SASA, RMSF, interaction energies, conservation scores, etc. The resulting
 [`HelicalWheel`](@ref) is plotted with `plot` (a Makie backend must be loaded, e.g.
@@ -68,7 +69,7 @@ values = [ sasa(atomic_sasa, at -> residue(at) == residue(r)) for r in eachresid
 ```
 
 ```@example wheel
-sequence = join(oneletter.(resname.(eachresidue(helix))))
+sequence = getseq(helix)
 plot(helical_wheel(sequence, values); normalize = false, colorbar_title = "SASA (Å²)")
 ```
 
@@ -139,6 +140,37 @@ be given as a dictionary from one-letter codes to values, with the `hydrophobici
 of `hydrophobic_moment`, `mean_hydrophobicity` and `helical_wheel`.
 
 [^1]: J. Fauchère and V. Pliska, *Hydrophobic parameters π of amino-acid side chains from the partitioning of N-acetyl-amino-acid amides*, Eur. J. Med. Chem. **18**, 369-375 (1983).
+
+## Animations
+
+A vector of wheels of the same helix, with values that change (for example, along a
+simulation), is animated with [`animation`](@ref): with CairoMakie it returns a video, and with
+GLMakie a figure with a slider that selects the frame. With `normalize = true` (default),
+the values of all frames are normalized together (with their overall minimum and maximum),
+such that the colors of different frames can be compared.
+
+Here, the largest values are on one face of the helix, which rotates around the wheel (the
+residue `i` is at `100° × (i - 1)` on the wheel):
+
+```@example wheel
+angles = [deg2rad(100 * (i - 1)) for i in 1:length(sequence)]
+phases = range(0, 2π; length = 25)[1:end-1]
+wheels = [helical_wheel(sequence, cos.(angles .- t)) for t in phases]
+video = animation(wheels;
+    frame_labels = ["phase = $(round(t; digits = 2))" for t in phases],
+    framerate = 6,
+    colorbar_title = "value",
+)
+CairoMakie.save("wheel_animation.mp4", video)
+nothing # hide
+```
+
+```@raw html
+<video src="../wheel_animation.mp4" width="500" controls autoplay loop muted></video>
+```
+
+The hydrophobic moment (the arrow) depends only on the sequence, so it is the same in all
+frames.
 
 ## Reference
 

@@ -64,6 +64,42 @@ function _segment_starts(chains::AbstractVector, residue_numbers::AbstractVector
             for k in eachindex(chains)]
 end
 
+# Contiguous blocks of residues of each chain
+function _chain_blocks(chains::AbstractVector)
+    nres = length(chains)
+    blocks = UnitRange{Int}[]
+    start = 1
+    for k in 2:(nres+1)
+        if k == nres + 1 || chains[k] != chains[k-1]
+            push!(blocks, start:(k-1))
+            start = k
+        end
+    end
+    return blocks
+end
+
+# Values of the colors of the residues of the diagram `d` (with values): returns
+# (color_values, crange, s), as `_color_values`. Other keyword arguments are ignored.
+function _ss_color_values(d::SecondaryStructureDiagram;
+    normalize_per_chain::Bool = false,
+    color_scale::Symbol = :robust,
+    range_mode::Symbol = :auto,
+    color_limit::Union{Nothing,Real} = nothing,
+    asinh_scale::Union{Nothing,Real} = nothing,
+    clip_quantile::Real = 0.99,
+    signed_tolerance::Real = 1e-6,
+    _...,
+)
+    values = copy(d.values)
+    if normalize_per_chain
+        for b in _chain_blocks([string(s.chain) for s in d.ss])
+            m = maximum(abs, view(values, b))
+            iszero(m) || (values[b] ./= m)
+        end
+    end
+    return _color_values(values; color_scale, range_mode, asinh_scale, color_limit, clip_quantile, signed_tolerance)
+end
+
 # Sample quantile with linear interpolation (same definition as the default of Statistics.quantile)
 function _sample_quantile(v::AbstractVector{<:Real}, p::Real)
     0 <= p <= 1 || throw(ArgumentError("quantile must be in [0, 1], got $p"))
@@ -216,13 +252,16 @@ function Makie.plot(d::SecondaryStructureDiagram;
     # By default, the size of the figure is adjusted to the content at the end
     # (resize_to_layout!), from the fixed width per residue and the fixed height per row.
     # With a given `size`, the rows are stretched to fill the figure.
-    f = Figure(; fontsize = FONTSIZE, figure_padding = FIGURE_PADDING,
-        backgroundcolor = background_color, fonts = _fonts(font),
-        (isnothing(size) ? (;) : (; size = _check_size(size)))...)
+    f = _ss_figure(; size, font, background_color)
     _draw_ss!(f.layout, d; fixed = isnothing(size), background_color, kwargs...)
     isnothing(size) && resize_to_layout!(f)
     return f
 end
+
+_ss_figure(; size, font, background_color) =
+    Figure(; fontsize = FONTSIZE, figure_padding = FIGURE_PADDING,
+        backgroundcolor = background_color, fonts = _fonts(font),
+        (isnothing(size) ? (;) : (; size = _check_size(size)))...)
 
 function Makie.plot(gp::GridPos, d::SecondaryStructureDiagram; background_color = :white, kwargs...)
     gl = GridLayout(gp)
@@ -258,6 +297,7 @@ function _draw_ss!(gl::GridLayout, d::SecondaryStructureDiagram;
     residues_per_row::Integer = RESIDUES_PER_ROW,
     row_height::Real = ROW_HEIGHT,
     background_color = :white,
+    polys::Union{Nothing,Vector} = nothing, # if given, receives the (poly, residue) of the residues
 )
     residues_per_row > 0 || throw(ArgumentError("residues_per_row must be positive, got $residues_per_row"))
     row_height > 0 || throw(ArgumentError("row_height must be positive, got $row_height"))
@@ -283,28 +323,13 @@ function _draw_ss!(gl::GridLayout, d::SecondaryStructureDiagram;
     is_helix = [c in HELIX_CODES for c in codes]
     is_strand = [c in STRAND_CODES for c in codes]
 
-    # Contiguous blocks of each chain
-    chain_blocks = UnitRange{Int}[]
-    start = 1
-    for k in 2:(nres+1)
-        if k == nres + 1 || chains[k] != chains[k-1]
-            push!(chain_blocks, start:(k-1))
-            start = k
-        end
-    end
+    chain_blocks = _chain_blocks(chains)
 
     # --- Colors ---
     has_values = !isnothing(d.values)
     if has_values
-        values = copy(d.values)
-        if normalize_per_chain
-            for b in chain_blocks
-                m = maximum(abs, view(values, b))
-                iszero(m) || (values[b] ./= m)
-            end
-        end
-        color_values, crange, s = _color_values(values;
-            color_scale, range_mode, asinh_scale, color_limit, clip_quantile, signed_tolerance)
+        color_values, crange, s = _ss_color_values(d;
+            normalize_per_chain, color_scale, range_mode, asinh_scale, color_limit, clip_quantile, signed_tolerance)
         cmap = cgrad(isnothing(colormap) ? (crange[1] < 0 ? :balance : :tempo) : colormap)
     end
     single_ss_color = !isnothing(ss_colors) && !(ss_colors isa AbstractDict)
@@ -400,10 +425,11 @@ function _draw_ss!(gl::GridLayout, d::SecondaryStructureDiagram;
 
         for (_, k, pts) in shapes
             first(idx) <= k <= last(idx) || continue
-            poly!(ax, [p - Point2f(off, 0) for p in pts];
+            p = poly!(ax, [p - Point2f(off, 0) for p in pts];
                 residue_color(k)...,
                 strokecolor = :black,
                 strokewidth = STROKEWIDTH)
+            isnothing(polys) || push!(polys, (p, k))
         end
     end
     rowgap!(gl, ROW_GAP)
@@ -456,6 +482,75 @@ function _draw_ss!(gl::GridLayout, d::SecondaryStructureDiagram;
         rowgap!(gl, length(rows), 3 * ROW_GAP)
     end
     return gl
+end
+
+#
+# Animations of secondary structure diagrams (see animation.jl)
+#
+function _animation_setup(frames::AbstractVector{<:SecondaryStructureDiagram}, color_normalization::Symbol;
+    color_scale::Symbol = :robust,
+    range_mode::Symbol = :auto,
+    color_limit::Union{Nothing,Real} = nothing,
+    asinh_scale::Union{Nothing,Real} = nothing,
+    clip_quantile::Real = 0.99,
+    signed_tolerance::Real = 1e-6,
+    normalize_per_chain::Bool = false,
+    kwargs...,
+)
+    any(d -> isnothing(d.values), frames) && throw(ArgumentError(
+        "All secondary structure diagrams of the animation must have values."))
+    color_kwargs = (; color_scale, range_mode, color_limit, asinh_scale, clip_quantile, signed_tolerance)
+    color_normalization == :frame && return frames, (; color_kwargs..., normalize_per_chain, kwargs...)
+
+    # Same color scale in all frames: the values of each chain are divided by the maximum
+    # absolute value of the chain in all frames, and the limits of the color scale are
+    # computed with the values of all frames.
+    if normalize_per_chain
+        chain_max = Dict{String,Float64}()
+        for d in frames, (s, v) in zip(d.ss, d.values)
+            c = string(s.chain)
+            chain_max[c] = max(get(chain_max, c, 0.0), abs(v))
+        end
+        frames = map(frames) do d
+            scaled = [(m = chain_max[string(s.chain)]; iszero(m) ? v : v / m) for (s, v) in zip(d.ss, d.values)]
+            SecondaryStructureDiagram(d.ss, scaled)
+        end
+    end
+    all_values = reduce(vcat, d.values for d in frames)
+    _, crange, s = _color_values(all_values; color_kwargs...)
+    limit = color_scale == :asinh ? sinh(crange[2]) * s : crange[2]
+    return frames, (;
+        color_scale,
+        range_mode = crange[1] < 0 ? :symmetric : :positive,
+        color_limit = limit,
+        asinh_scale = s,
+        kwargs...,
+    )
+end
+
+function _animation_figure(::SecondaryStructureDiagram; size = nothing, font = nothing, background_color = :white, kwargs...)
+    fig = _ss_figure(; size, font, background_color)
+    return fig, isnothing(size), (; fixed = isnothing(size), background_color, kwargs...)
+end
+
+# Draws the frame, and returns what is needed to update its colors in place
+function _draw_frame!(gl::GridLayout, d::SecondaryStructureDiagram; kwargs...)
+    polys = Tuple{Any,Int}[]
+    _draw_ss!(gl, d; polys, kwargs...)
+    _, crange, _ = _ss_color_values(d; kwargs...)
+    return (; ss = d.ss, crange, polys)
+end
+
+# If the secondary structure and the color range are those of the frame drawn, only the
+# colors of the residues are updated (much faster than drawing the frame again)
+function _update_frame!(drawn, d::SecondaryStructureDiagram; kwargs...)
+    d.ss == drawn.ss || return false
+    color_values, crange, _ = _ss_color_values(d; kwargs...)
+    crange == drawn.crange || return false
+    for (p, k) in drawn.polys
+        p.color = color_values[k]
+    end
+    return true
 end
 
 @testitem "plot(::SecondaryStructureDiagram) helpers" begin
@@ -560,4 +655,60 @@ end
 
     @test_throws ArgumentError CairoMakie.plot(ds; color_scale = :log)
     @test_throws ArgumentError CairoMakie.plot(ds; range_mode = :negative)
+end
+
+@testitem "animation(::Vector{SecondaryStructureDiagram})" begin
+    using PDBTools, LazyArtifacts
+    import CairoMakie
+    ext = Base.get_extension(PDBTools, :MakiePlotting)
+    atoms = read_pdb(PDBTools.test_file("structure.pdb"), "protein")
+    nres = length(eachresidue(atoms))
+    frames = [secondary_structure_diagram(atoms, k .* collect(1.0:nres)) for k in (1, 10)]
+
+    # global color scale: limits from the values of all frames
+    _, kw = ext._animation_setup(frames, :global; color_scale = :linear)
+    @test kw.color_limit ≈ 10 * nres
+    @test kw.range_mode == :positive
+    _, kw = ext._animation_setup(frames, :global; color_scale = :asinh)
+    @test kw.color_limit ≈ 10 * nres
+    _, kw = ext._animation_setup(frames, :global; color_scale = :linear, color_limit = 5.0)
+    @test kw.color_limit ≈ 5.0
+    signed = [secondary_structure_diagram(atoms, k .* collect(range(-1.0, 1.0; length = nres))) for k in (1, 2)]
+    @test ext._animation_setup(signed, :global; color_scale = :linear)[2].range_mode == :symmetric
+    # per chain normalization, with the maximum of all frames
+    fs, kw = ext._animation_setup(frames, :global; normalize_per_chain = true)
+    @test maximum(fs[1].values) ≈ 0.1
+    @test maximum(fs[2].values) ≈ 1.0
+    @test !haskey(kw, :normalize_per_chain)
+    # color scale of each frame
+    fs, kw = ext._animation_setup(frames, :frame; normalize_per_chain = true)
+    @test fs === frames
+    @test isnothing(kw.color_limit)
+    @test kw.normalize_per_chain
+
+    # slider: with a global color scale, only the colors are updated (same axes); with a
+    # color scale per frame, the frame is drawn again (the color range changes)
+    axes(fig) = filter(b -> b isa CairoMakie.Axis, fig.content)
+    poly_colors(fig) = [p.color[] for ax in axes(fig) for p in ax.scene.plots if p isa CairoMakie.Poly]
+    for (normalization, same_axes) in ((:global, true), (:frame, false))
+        fig = animation(frames; interactive = true, color_normalization = normalization)
+        slider = only(filter(b -> b isa CairoMakie.Slider, fig.content))
+        ax1, c1 = axes(fig), poly_colors(fig)
+        CairoMakie.set_close_to!(slider, 2)
+        @test all(a === b for (a, b) in zip(axes(fig), ax1)) == same_axes
+        normalization == :global && @test poly_colors(fig) ≈ 10 .* c1
+    end
+    # different secondary structures: drawn again
+    ss = secondary_structure(atoms)
+    frames_ss = [frames[1], secondary_structure_diagram(ss[1:end-1], frames[2].values[1:end-1])]
+    fig = animation(frames_ss; interactive = true)
+    ax1 = axes(fig)
+    CairoMakie.set_close_to!(only(filter(b -> b isa CairoMakie.Slider, fig.content)), 2)
+    @test !any(a === b for (a, b) in zip(axes(fig), ax1))
+
+    @test animation(frames; size = (800, 500), interactive = true).scene.viewport[].widths == [800, 500]
+    @test animation(frames; normalize_per_chain = true) isa CairoMakie.Makie.VideoStream
+    # diagrams without values; invalid plot options
+    @test_throws ArgumentError animation([secondary_structure_diagram(secondary_structure(atoms))])
+    @test_throws ArgumentError animation(frames; color_scale = :log)
 end
