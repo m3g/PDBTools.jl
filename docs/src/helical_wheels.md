@@ -69,7 +69,7 @@ values = [ sasa(atomic_sasa, at -> residue(at) == residue(r)) for r in eachresid
 ```
 
 ```@example wheel
-sequence = join(oneletter.(resname.(eachresidue(helix))))
+sequence = getseq(helix)
 plot(helical_wheel(sequence, values); normalize = false, colorbar_title = "SASA (Å²)")
 ```
 
@@ -147,13 +147,30 @@ A vector of wheels of the same helix, with values that change (for example, alon
 simulation), is animated with [`animation`](@ref): with CairoMakie it returns a video, and with
 GLMakie a figure with a slider that selects the frame. With `normalize = true` (default),
 the values of all frames are normalized together (with their overall minimum and maximum),
-such that the colors of different frames can be compared:
+such that the colors of different frames can be compared.
 
-```julia
-wheels = [helical_wheel(seq, values) for values in values_per_frame]
-video = animation(wheels; colorbar_title = "property")
-CairoMakie.save("wheels.mp4", video)
+Here, the largest values are on one face of the helix, which rotates around the wheel (the
+residue `i` is at `100° × (i - 1)` on the wheel):
+
+```@example wheel
+angles = [deg2rad(100 * (i - 1)) for i in 1:length(sequence)]
+phases = range(0, 2π; length = 25)[1:end-1]
+wheels = [helical_wheel(sequence, cos.(angles .- t)) for t in phases]
+video = animation(wheels;
+    frame_labels = ["phase = $(round(t; digits = 2))" for t in phases],
+    framerate = 6,
+    colorbar_title = "value",
+)
+CairoMakie.save("wheel_animation.mp4", video)
+nothing # hide
 ```
+
+```@raw html
+<video src="../wheel_animation.mp4" width="500" controls autoplay loop muted></video>
+```
+
+The hydrophobic moment (the arrow) depends only on the sequence, so it is the same in all
+frames.
 
 ## Reference
 

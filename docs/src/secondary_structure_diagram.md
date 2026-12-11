@@ -156,7 +156,9 @@ CairoMakie.save("ss_animation.mp4", video)
 nothing # hide
 ```
 
-![](ss_animation.mp4)
+```@raw html
+<video src="../ss_animation.mp4" width="700" controls autoplay loop muted></video>
+```
 
 With an interactive backend (`GLMakie`, or `WGLMakie` in notebooks), the same call returns a
 figure with a slider, which selects the frame shown:

@@ -12,6 +12,7 @@ PDBTools.jl Changelog
 
 Version 4.5.0-DEV
 ------------- 
+- ![FIX][badge-fix] `heatmap(::HammerAitoffMap)`: the axis shows the whole ellipse of the projection, also when some regions of the map have no values.
 - ![ENHANCEMENT][badge-enhancement] `helical_wheel`, `hydrophobic_moment` and `mean_hydrophobicity` accept the sequence as a vector of one- or three-letter residue codes, such as the output of `getseq`.
 - ![FEATURE][badge-feature] `animation(frames)` animates a vector of secondary structure diagrams, helical wheels or Hammer-Aitoff maps (e.g. with values that change along a simulation), with the same color scale in all frames (or, with `color_normalization = :frame`, a color scale per frame). With an interactive Makie backend (`GLMakie`, `WGLMakie`), it returns a figure with a slider that selects the frame; otherwise (`CairoMakie`), a video, that is saved with `save` (e.g. as MP4 or GIF).
 

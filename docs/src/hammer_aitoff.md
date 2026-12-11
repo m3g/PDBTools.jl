@@ -129,12 +129,35 @@ The figure can be saved with `CairoMakie.save("map.png", fig)`.
 A vector of maps, for example of a property along a simulation, is animated with
 [`animation`](@ref), with the same color scale in all frames: with CairoMakie it returns a
 video, and with GLMakie a figure with a slider that selects the frame. If the atoms do not
-move, the projection can be computed only once:
+move, the projection can be computed only once, and the maps of all frames are computed
+from it.
 
-```julia
-maps = [hammer_aitoff_map(proj, values; nbins = 100) for values in values_per_frame]
-video = animation(maps; contours = :chain, colorbar_title = "property")
-CairoMakie.save("maps.mp4", video)
+Here, the beads are colored by their distance to the center of the capsid, as above, but
+only on the side of the capsid facing a direction that rotates around the ``z`` axis (the
+other beads have no value, `NaN`), such that a window over the surface of the capsid turns
+around the map:
+
+```@example hammer
+directions = [((at.x, at.y, at.z) .- Tuple(c)) ./ d for (at, d) in zip(capsid, dist)]
+phases = range(0, 2π; length = 25)[1:end-1]
+maps = [
+    hammer_aitoff_map(proj,
+        [u[1] * cos(t) + u[2] * sin(t) > 0 ? d : NaN for (u, d) in zip(directions, dist)];
+        nbins = 100,
+    )
+    for t in phases
+]
+video = animation(maps;
+    frame_labels = ["phase = $(round(t; digits = 2))" for t in phases],
+    framerate = 6,
+    colorbar_title = "distance to center (Å)",
+)
+CairoMakie.save("hammer_aitoff_animation.mp4", video)
+nothing # hide
+```
+
+```@raw html
+<video src="../hammer_aitoff_animation.mp4" width="700" controls autoplay loop muted></video>
 ```
 
 With the maps of the frames of a trajectory, the projection of each frame is computed from

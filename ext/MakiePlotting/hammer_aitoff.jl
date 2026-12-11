@@ -62,6 +62,9 @@ function _draw_hammer_aitoff!(gl::GridLayout, map::HammerAitoffMap;
     ax = Axis(gl[1, 1]; title, aspect = DataAspect())
     hidedecorations!(ax)
     plt = Makie.heatmap!(ax, map; kwargs...)
+    # The whole ellipse of the projection, also when some regions have no values
+    xmax, ymax = 1.02 * 2 * sqrt(2), 1.02 * sqrt(2)
+    limits!(ax, -xmax, xmax, -ymax, ymax)
     colorbar && Colorbar(gl[1, 2], plt; label = colorbar_title)
     return plt
 end
@@ -169,6 +172,12 @@ end
     @test Tuple(CairoMakie.heatmap(map; size = (500, 300)).scene.viewport[].widths) == (500, 300)
     @test_throws ArgumentError CairoMakie.heatmap(map; contours = :residue)
     @test_throws ArgumentError CairoMakie.heatmap(map; size = (0, 300))
+    # the axis shows the whole ellipse of the projection, also with regions without values
+    cm = center_of_mass(atoms)
+    values = [at.x > cm[1] ? beta(at) : NaN for at in atoms]
+    fig = CairoMakie.heatmap(hammer_aitoff_map(atoms, values; nbins = 30))
+    ax = only(filter(b -> b isa CairoMakie.Axis, fig.content))
+    @test ax.finallimits[].widths ≈ [2.04 * 2 * sqrt(2), 2.04 * sqrt(2)] rtol = 1e-3
     # into a position of a figure, and into an axis
     fig = CairoMakie.Figure()
     @test CairoMakie.heatmap(fig[1, 1], map) isa CairoMakie.GridLayout
