@@ -20,6 +20,7 @@ const cosolvent_column_Accessibility = OrderedDict(
     "urea" => 7,
     "glycerol" => 8,
     "trehalose" => 9,
+    "gdmcl" => 10,
 )
 
 #
@@ -81,6 +82,7 @@ const acc = Dict{String,Float32}(
     "sucrose" => 0.0,
     "trehalose" => 0.0,
     "urea" => 1.0,
+    "gdmcl" => 1.0,
 )
 
 function model_combination_rule(::Type{Accessibility}, cosolvent, restype)
