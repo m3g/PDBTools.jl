@@ -132,21 +132,12 @@ video, and with GLMakie a figure with a slider that selects the frame. If the at
 move, the projection can be computed only once, and the maps of all frames are computed
 from it.
 
-Here, the beads are colored by their distance to the center of the capsid, as above, but
-only on the side of the capsid facing a direction that rotates around the ``z`` axis (the
-other beads have no value, `NaN`), such that a window over the surface of the capsid turns
-around the map:
+Here, the distances of the beads to the center of the capsid (computed above) are scaled
+by a sine wave, `1 + 0.05 sin(t)`, to mimic a property that changes along a simulation:
 
 ```@example hammer
-directions = [((at.x, at.y, at.z) .- Tuple(c)) ./ d for (at, d) in zip(capsid, dist)]
 phases = range(0, 2π; length = 25)[1:end-1]
-maps = [
-    hammer_aitoff_map(proj,
-        [u[1] * cos(t) + u[2] * sin(t) > 0 ? d : NaN for (u, d) in zip(directions, dist)];
-        nbins = 100,
-    )
-    for t in phases
-]
+maps = [hammer_aitoff_map(proj, dist .* (1 + 0.05 * sin(t)); nbins = 100) for t in phases]
 video = animation(maps;
     frame_labels = ["phase = $(round(t; digits = 2))" for t in phases],
     framerate = 6,
