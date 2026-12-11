@@ -13,7 +13,23 @@ const STROKEWIDTH = 0.75       # outline of the elements, in pt
 const COLORBAR_WIDTH = 300.0   # length of the horizontal color bar, in pt
 const COLORBAR_HEIGHT = 9.0    # thickness of the color bar, in pt
 const FIGURE_PADDING = 6.0     # outer margin, in pt
-const NO_VALUE_COLOR = :grey85 # color of the residues when there are no values
+
+# Colors of the secondary structure classes, used when there are no values. Convention of
+# the "Structure" coloring method of VMD; kappa (polyproline) helices, not in VMD, are
+# orange, and bends, also not in VMD, are colored as loops.
+const SS_COLORS = Dict{String,Any}(
+    "H" => :purple, # alpha helix
+    "G" => :blue,   # 3-10 helix
+    "I" => :red,    # pi helix
+    "P" => :orange, # kappa (polyproline) helix
+    "E" => :yellow, # beta strand
+    "B" => :tan,    # beta bridge
+    "T" => :cyan,   # turn
+    "S" => :white,  # bend
+    " " => :white,  # loop (DSSP)
+    "C" => :white,  # coil (STRIDE, SIRAH)
+)
+const SS_ORDER = ("H", "G", "I", "P", "E", "B", "T", "S", " ", "C") # order in the legend
 
 const HELIX_CODES = ("G", "H", "I", "P")
 const STRAND_CODES = ("E", "B")
@@ -155,7 +171,8 @@ end
 
 Plot a secondary structure diagram, as computed by [`secondary_structure_diagram`](@ref): the secondary
 structure of each residue along the sequence (helices as ribbons, β strands as arrows and
-loops as thin bars), with each residue colored by its value.
+loops as thin bars), with each residue colored by its value or, when the diagram has no
+values, by its secondary structure class.
 
 !!! note
     This function requires a Makie backend, e.g. `using CairoMakie`.
@@ -176,6 +193,15 @@ figure has the width of a full page (≈ 16 cm), with an 8 pt font.
   when the color range is symmetric and `:tempo` (sequential) when it is `(0, limit)`.
 - `colorbar = true`, `colorbar_title = ""`: horizontal color bar below the rows (not drawn
   when there are no values).
+- `ss_colors = nothing`: colors of the secondary structure classes, used when there are no
+  values. By default, the "Structure" coloring of VMD: alpha helix purple, 3-10 helix blue,
+  π helix red, kappa helix orange, β strand yellow, β bridge tan, turn cyan, and bend,
+  loop and coil white. A `Dict` (e.g. `Dict("H" => :red, "E" => :blue)`) replaces the
+  colors of the given codes (the codes of `ss_name`), and a single color (e.g. `:grey85`)
+  is used for all residues. The color is that of the class assigned by the method, also
+  for short helices and strands drawn as loops.
+- `legend = true`: legend of the secondary structure classes below the rows (only when
+  there are no values, and `ss_colors` is not a single color).
 - `color_scale = :robust`: how values are mapped to colors:
   - `:robust`: linear, with the limit at the quantile `clip_quantile` of the absolute values;
   - `:linear`: linear, with the limit at the maximum absolute value;
@@ -266,6 +292,8 @@ function _draw_ss!(gl::GridLayout, d::SecondaryStructureDiagram;
     signed_tolerance::Real = 1e-6,
     normalize_per_chain::Bool = false,
     chain_new_row::Bool = true,
+    ss_colors = nothing,
+    legend::Bool = true,
     residues_per_row::Integer = RESIDUES_PER_ROW,
     row_height::Real = ROW_HEIGHT,
     background_color = :white,
@@ -285,6 +313,7 @@ function _draw_ss!(gl::GridLayout, d::SecondaryStructureDiagram;
 
     # Secondary structure; short helices and strands are drawn as loops
     codes = [string(s.sscode) for s in ss]
+    ss_codes = copy(codes) # classes assigned by the method, for the colors
     for (i, j) in _structure_runs([c in HELIX_CODES for c in codes], segment_start)
         (j - i + 1) < 4 && (codes[i:j] .= "C")
     end
@@ -303,9 +332,18 @@ function _draw_ss!(gl::GridLayout, d::SecondaryStructureDiagram;
             normalize_per_chain, color_scale, range_mode, asinh_scale, color_limit, clip_quantile, signed_tolerance)
         cmap = cgrad(isnothing(colormap) ? (crange[1] < 0 ? :balance : :tempo) : colormap)
     end
+    single_ss_color = !isnothing(ss_colors) && !(ss_colors isa AbstractDict)
+    class_colors = if isnothing(ss_colors)
+        SS_COLORS
+    elseif ss_colors isa AbstractDict
+        merge(SS_COLORS, Dict{String,Any}(string(k) => v for (k, v) in ss_colors))
+    else
+        Dict{String,Any}(c => ss_colors for c in SS_ORDER)
+    end
+    ss_color(c) = get(class_colors, c, :white)
     residue_color(k) = has_values ?
         (; color = color_values[k], colormap = cmap, colorrange = crange) :
-        (; color = NO_VALUE_COLOR)
+        (; color = ss_color(ss_codes[k]))
 
     # --- Geometry (global coordinates: residue k occupies x ∈ [k, k+1], y ∈ [0, 3]) ---
     # Layers: 1 = loops, 2 = helix (odd position in the segment, behind),
@@ -413,6 +451,34 @@ function _draw_ss!(gl::GridLayout, d::SecondaryStructureDiagram;
             limits = crange,
             label = colorbar_title,
             ticks = (tick_pos, tick_lab))
+        rowgap!(gl, length(rows), 3 * ROW_GAP)
+    end
+
+    # --- Legend of the secondary structure classes (when there are no values) ---
+    if legend && !has_values && !single_ss_color
+        # classes present, in a fixed order; classes with the same color share an entry
+        present = [c for c in SS_ORDER if c in ss_codes]
+        append!(present, sort!(setdiff(unique(ss_codes), SS_ORDER)))
+        entry_colors = Any[]
+        entry_labels = String[]
+        for c in present
+            col = ss_color(c)
+            i = findfirst(==(col), entry_colors)
+            if isnothing(i)
+                push!(entry_colors, col)
+                push!(entry_labels, PDBTools.ss_name(c))
+            else
+                entry_labels[i] *= ", " * PDBTools.ss_name(c)
+            end
+        end
+        Legend(gl[length(rows)+1, 1],
+            [PolyElement(; color = col, strokecolor = :black, strokewidth = STROKEWIDTH)
+             for col in entry_colors],
+            entry_labels;
+            orientation = :horizontal,
+            framevisible = false,
+            tellwidth = false,
+            backgroundcolor = background_color)
         rowgap!(gl, length(rows), 3 * ROW_GAP)
     end
     return gl
@@ -568,8 +634,19 @@ end
     @test Tuple(CairoMakie.plot(ds).scene.viewport[].widths) != (800, 600)
     @test_throws ArgumentError CairoMakie.plot(ds; size = (0, 600))
 
-    # only the secondary structure
-    @test CairoMakie.plot(secondary_structure_diagram(secondary_structure(atoms))) isa CairoMakie.Figure
+    # only the secondary structure: colored by class, with a legend
+    dss = secondary_structure_diagram(secondary_structure(atoms))
+    fig = CairoMakie.plot(dss)
+    @test fig isa CairoMakie.Figure
+    @test any(c -> c isa CairoMakie.Legend, fig.content)
+    @test !any(c -> c isa CairoMakie.Legend, CairoMakie.plot(dss; legend = false).content)
+    @test !any(c -> c isa CairoMakie.Legend, CairoMakie.plot(dss; ss_colors = :grey85).content)
+    @test CairoMakie.plot(dss; ss_colors = Dict("H" => :red, "E" => :blue)) isa CairoMakie.Figure
+    # with values: color bar, no legend
+    @test !any(c -> c isa CairoMakie.Legend, CairoMakie.plot(ds).content)
+    # SIRAH
+    sirah = read_pdb(PDBTools.test_file("sirah.pdb"))
+    @test CairoMakie.plot(secondary_structure_diagram(secondary_structure(sirah; method = :sirah))) isa CairoMakie.Figure
 
     # into a position of a figure; not into an Axis
     fig = CairoMakie.Figure(; size = (900, 600))

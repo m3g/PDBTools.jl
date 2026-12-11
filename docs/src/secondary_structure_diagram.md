@@ -66,13 +66,20 @@ plot(secondary_structure_diagram(atoms, values); colorbar_title = "sin of residu
 ## Using a precomputed secondary structure
 
 To avoid computing the secondary structure again, the output of 
-[`secondary_structure`](@ref) can be given directly. Without values, only the secondary structure
-is drawn:
+[`secondary_structure`](@ref) can be given directly. Without values, the residues are
+colored by their secondary structure class, following the "Structure" coloring of VMD
+(alpha helix purple, 3-10 helix blue, π helix red, β strand yellow, β bridge tan, turn
+cyan, and loop or coil white), with a legend below the rows:
 
 ```@example ss-diagram
 ss = secondary_structure(atoms)
 plot(secondary_structure_diagram(ss))
 ```
+
+The colors are set with `ss_colors`: a `Dict` replaces the colors of the given classes
+(e.g. `ss_colors = Dict("H" => :red, "E" => :blue)`), and a single color (e.g.
+`ss_colors = :grey85`) is used for all residues. The same diagram, without values, is obtained
+from the atoms with `property = nothing`, e.g. `secondary_structure_diagram(atoms; property = nothing)`. The legend is removed with `legend = false`.
 
 The values are then given as a second argument, one per element of the output of 
 `secondary_structure`, which has one element per protein residue (residues that DSSP

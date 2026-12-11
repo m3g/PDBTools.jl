@@ -44,14 +44,15 @@ with `plot(diagram)` (requires a Makie backend, e.g. `using CairoMakie`).
   `aggregate(property, residue)`: `property` is computed for each atom, and combined for the
   residue with `aggregate`:
   - `property`: function applied to each atom (default: `beta`; can be `occup`, `charge`,
-    or any function of the atom, e.g. `at -> beta(at)^2`).
+    or any function of the atom, e.g. `at -> beta(at)^2`). With `property = nothing`, the
+    diagram has no values, and the residues are colored by their secondary structure class.
   - `aggregate`: the mean (default) for intensive properties (B-factors, RMSF), or `sum` for
     additive properties (e.g. atomic contributions to a coordination number). Any function
     with the `aggregate(f, collection)` form can be used, as `maximum` or `minimum`.
 - `atoms, values`: one value per residue, in the order of `eachresidue(atoms)`.
 - `ss`: the output of [`secondary_structure`](@ref), such that the secondary
   structure is not computed again, and optionally the `values`, one per element of `ss`.
-  Without values, only the secondary structure is drawn.
+  Without values, the residues are colored by their secondary structure class.
 
 Only protein residues have a secondary structure: the values of other residues are ignored.
 
@@ -67,9 +68,11 @@ SecondaryStructureDiagram of 104 residues (1 chain), with values in [13.1, 26.36
 
 julia> plot(d; colorbar_title = "B-factor")
 
+julia> plot(secondary_structure_diagram(atoms; property = nothing)) # colored by secondary structure class
+
 julia> ss = secondary_structure(atoms);
 
-julia> plot(secondary_structure_diagram(ss)) # only the secondary structure
+julia> plot(secondary_structure_diagram(ss)) # colored by secondary structure class
 ```
 
 """
@@ -81,6 +84,7 @@ function secondary_structure_diagram(
 )
     residues = collect(eachresidue(atoms))
     isempty(residues) && throw(ArgumentError("The atom selection has no residues."))
+    isnothing(property) && return _secondary_structure_diagram(atoms, residues, nothing, ss_method)
     property isa Function || throw(ArgumentError(
         "property must be a function of the atom (e.g. beta or occup), got $(typeof(property))."))
     # If the property is constant within each residue, it is probably already a
@@ -107,6 +111,7 @@ end
 
 function _secondary_structure_diagram(atoms, residues, values, ss_method)
     ss = secondary_structure(atoms; method = ss_method)
+    isnothing(values) && return SecondaryStructureDiagram(ss, nothing)
     # The output of secondary_structure has one element per protein residue, in order
     # (only of the first model, for DSSP): non-protein residues have no secondary structure.
     has_ss = ss_method == :sirah ? _is_sirah_protein_residue : r -> isprotein(first(r))
@@ -138,6 +143,10 @@ end
     @test secondary_structure_diagram(atoms; property = occup, aggregate = maximum).values ≈ [maximum(occup, r) for r in residues]
     @test secondary_structure_diagram(atoms; property = at -> 2 * beta(at), aggregate = sum).values ≈ [2 * sum(beta, r) for r in residues]
     @test length(secondary_structure_diagram(atoms; ss_method = :stride).ss) == nres
+    # without values
+    d0 = secondary_structure_diagram(atoms; property = nothing)
+    @test isnothing(d0.values)
+    @test d0.ss == secondary_structure(atoms)
     values = collect(range(-1.0, 1.0; length = nres))
     @test secondary_structure_diagram(atoms, values).values == values
     @test occursin("SecondaryStructureDiagram of 104 residues (1 chain), with values", sprint(show, MIME"text/plain"(), d))
