@@ -12,7 +12,8 @@
 # - `_animation_figure(x; kwargs...)`: returns `(fig, resize, kwargs)`: the figure, whether
 #   it must be resized to its content after the first frame, and the keyword arguments
 #   of `_draw_frame!`.
-# - `_draw_frame!(gl, x; kwargs...)`: draws the frame `x` into the layout `gl`, and returns
+# - `_draw_frame!(gl, x; kwargs...)`: draws the frame `x` directly into the layout `gl`
+#   (without nested layouts, which are not removed between frames), and returns
 #   what `_update_frame!` needs to update it (anything, e.g. the plot objects).
 # - `_update_frame!(drawn, x; kwargs...)` (optional): updates the frame drawn (`drawn`, as
 #   returned by `_draw_frame!`) to show `x`, if possible, and returns `true`; returns
@@ -46,13 +47,11 @@ function _frame_label_function(frame_labels, n::Int)
 end
 
 # Remove the content of the frame drawn in `gl`: the blocks of the figure that are not
-# in `keep` (axes, color bars, ...), and the layouts nested in `gl`.
+# in `keep` (axes, color bars, ...). The frames are drawn directly into `gl`, without
+# nested layouts.
 function _clear_frame!(fig::Figure, gl::GridLayout, keep)
     for block in filter(b -> !any(k -> k === b, keep), fig.content)
         delete!(block)
-    end
-    for c in copy(gl.content)
-        c.content isa GridLayout && Makie.GridLayoutBase.remove_from_gridlayout!(c)
     end
     Makie.trim!(gl)
     return gl
@@ -145,4 +144,6 @@ end
     @test_throws ArgumentError animation(frames; framerate = 0)
     @test_throws ArgumentError animation(typeof(frames)())
     @test_throws ArgumentError animation([1, 2, 3])
+    # by default, frames are drawn again (not updated in place)
+    @test !Base.get_extension(PDBTools, :MakiePlotting)._update_frame!(nothing, 1)
 end

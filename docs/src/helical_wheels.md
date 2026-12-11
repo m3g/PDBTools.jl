@@ -12,7 +12,8 @@ for example, which face interacts with the membrane, the solvent or another prot
 
 ## Drawing a helical wheel
 
-[`helical_wheel`](@ref) receives the sequence of the helix (one-letter codes) and one
+[`helical_wheel`](@ref) receives the sequence of the helix (a string of one-letter codes,
+or a vector of one- or three-letter codes, as returned by [`getseq`](@ref)) and one
 value per residue, in the same order. Any property can be used: coordination numbers,
 SASA, RMSF, interaction energies, conservation scores, etc. The resulting
 [`HelicalWheel`](@ref) is plotted with `plot` (a Makie backend must be loaded, e.g.
