@@ -54,19 +54,47 @@ function Makie.plot(wheel::HelicalWheel; size = (500, 420), font = nothing, font
     return fig
 end
 
-function Makie.plot(gp::GridPos, wheel::HelicalWheel;
+function Makie.plot(gp::GridPos, wheel::HelicalWheel; kwargs...)
+    gl = GridLayout(gp)
+    _draw_wheel!(gl, wheel; kwargs...)
+    return gl
+end
+
+# Draws the wheel and its color bar into the layout `gl`. Returns the axis and the plot
+# of the markers of the residues.
+function _draw_wheel!(gl::GridLayout, wheel::HelicalWheel;
     colorbar::Bool = true,
     colorbar_title::AbstractString = "",
     title::AbstractString = "",
     kwargs...,
 )
-    gl = GridLayout(gp)
     ax = Axis(gl[1, 1]; title, aspect = DataAspect())
     hidedecorations!(ax)
     plt = Makie.plot!(ax, wheel; kwargs...)
     colorbar && Colorbar(gl[1, 2], plt; label = colorbar_title)
-    return gl
+    return ax, plt
 end
+
+# Values of the colors of the residues (optionally normalized to [0, 1]), and limits of the
+# color scale: if all values are equal, the limits are widened, such that the markers
+# have the color of the center of the scale.
+function _wheel_weights(wheel::HelicalWheel; normalize::Bool = true, clims = nothing, _...)
+    weights = copy(wheel.values)
+    if normalize
+        min_w, max_w = extrema(weights)
+        weights = (weights .- min_w) ./ (max_w - min_w + 1e-9)
+    end
+    lo, hi = isnothing(clims) ? extrema(weights) : clims
+    if lo == hi
+        lo, hi = lo - 0.5, hi + 0.5
+    end
+    return weights, (lo, hi)
+end
+
+# Colors of the labels of the residues: white on dark markers, black on light ones. The
+# color of each marker is that of its value in the color gradient, within the limits.
+_wheel_label_colors(weights, gradient, (lo, hi)) =
+    [_label_color(gradient[clamp((w - lo) / (hi - lo), 0, 1)]) for w in weights]
 
 # Offsets (in pixels) of the circles with the residue numbers relative to the centers of
 # the markers of the residues. Each circle is placed along a direction, with its border at
@@ -110,12 +138,9 @@ function Makie.plot!(ax::Axis, wheel::HelicalWheel;
     n = length(seq)
     μx, μy = wheel.μx, wheel.μy
 
-    # Optional min-max normalization
-    weights = copy(wheel.values)
-    if normalize
-        min_w, max_w = extrema(weights)
-        weights = (weights .- min_w) ./ (max_w - min_w + 1e-9)
-    end
+    # Values (with the optional min-max normalization) and limits of the color scale, used
+    # both for the markers and for the colors of their labels
+    weights, (lo, hi) = _wheel_weights(wheel; normalize, clims)
 
     # Geometry: 100° per residue; new ring every 18 residues (5 turns)
     turn_residues = 18
@@ -132,14 +157,6 @@ function Makie.plot!(ax::Axis, wheel::HelicalWheel;
     x = cos.(rotated_angles) .* radii
     y = sin.(rotated_angles) .* radii
 
-    # Limits of the color scale, used both for the markers and for the colors of their
-    # labels (if all values are equal, the limits are widened, such that the markers
-    # have the color of the center of the scale).
-    lo, hi = isnothing(clims) ? extrema(weights) : clims
-    if lo == hi
-        lo, hi = lo - 0.5, hi + 0.5
-    end
-
     gradient = cgrad(colormap)
     lines!(ax, x, y; color = (:gray10, 0.6), linewidth = 1)
     plt = scatter!(ax, x, y;
@@ -150,9 +167,8 @@ function Makie.plot!(ax::Axis, wheel::HelicalWheel;
         strokewidth = 0.5,
         strokecolor = :gray30,
     )
-    # Residue labels: white on dark markers, black on light ones. The color of each
-    # marker is that of its value in the color gradient, within the limits of the color scale.
-    label_colors = [_label_color(gradient[clamp((w - lo) / (hi - lo), 0, 1)]) for w in weights]
+    # Residue labels: white on dark markers, black on light ones
+    label_colors = _wheel_label_colors(weights, gradient, (lo, hi))
     text!(ax, x, y; text = string.(seq), color = label_colors, align = (:center, :center), fontsize = 14)
     if show_moment
         arrows2d!(ax, [Point2f(0, 0)], [Vec2f(μx_rot, μy_rot)]; color = :gray30, shaftwidth = 1.5)
@@ -183,6 +199,52 @@ function Makie.plot!(ax::Axis, wheel::HelicalWheel;
     lim = maximum(radii) + 0.4
     limits!(ax, -lim, lim, -lim, lim)
     return plt
+end
+
+#
+# Animations of helical wheels (see animation.jl)
+#
+function _animation_setup(frames::AbstractVector{<:HelicalWheel}, color_normalization::Symbol;
+    normalize::Bool = true,
+    clims = nothing,
+    kwargs...,
+)
+    color_normalization == :frame && return frames, (; normalize, clims, kwargs...)
+    # Same color scale in all frames: the min-max normalization uses the minimum and
+    # maximum of all frames, and the limits are those of the values of all frames.
+    if normalize
+        min_w, max_w = extrema(Iterators.flatten(w.values for w in frames))
+        frames = map(frames) do w
+            HelicalWheel(w.sequence, (w.values .- min_w) ./ (max_w - min_w + 1e-9), w.residue_numbers,
+                w.mean_hydrophobicity, w.μ, w.μx, w.μy)
+        end
+    end
+    clims = isnothing(clims) ? extrema(Iterators.flatten(w.values for w in frames)) : clims
+    return frames, (; normalize = false, clims, kwargs...)
+end
+
+function _animation_figure(::HelicalWheel; size = (500, 420), font = nothing, fontsize = 14, kwargs...)
+    return _figure(; size, font, fontsize), false, (; kwargs...)
+end
+
+# Draws the frame, and returns what is needed to update its colors in place
+function _draw_frame!(gl::GridLayout, wheel::HelicalWheel; colormap = :tempo, kwargs...)
+    ax, markers = _draw_wheel!(gl, wheel; colormap, kwargs...)
+    _, limits = _wheel_weights(wheel; kwargs...)
+    labels = first(filter(p -> p isa Makie.Text, ax.scene.plots)) # residue names
+    return (; sequence = wheel.sequence, residue_numbers = wheel.residue_numbers, limits,
+        gradient = cgrad(colormap), markers, labels)
+end
+
+# If the helix and the limits of the color scale are those of the frame drawn, only the
+# colors of the residues and of their labels are updated
+function _update_frame!(drawn, wheel::HelicalWheel; normalize::Bool = true, clims = nothing, _...)
+    (wheel.sequence == drawn.sequence && wheel.residue_numbers == drawn.residue_numbers) || return false
+    weights, limits = _wheel_weights(wheel; normalize, clims)
+    limits == drawn.limits || return false
+    drawn.markers.color = weights
+    drawn.labels.color = _wheel_label_colors(weights, drawn.gradient, limits)
+    return true
 end
 
 @testitem "plot(::HelicalWheel)" begin
@@ -229,4 +291,51 @@ end
     fig = CairoMakie.Figure()
     @test CairoMakie.plot(fig[1, 1], helical_wheel(atoms)) isa CairoMakie.GridLayout
     @test CairoMakie.plot!(CairoMakie.Axis(fig[1, 2]), helical_wheel(atoms)) isa CairoMakie.AbstractPlot
+end
+
+@testitem "animation(::Vector{HelicalWheel})" begin
+    using PDBTools
+    import CairoMakie
+    ext = Base.get_extension(PDBTools, :MakiePlotting)
+    seq = "LKKLLKLLKKLLKL"
+    n = length(seq)
+    frames = [helical_wheel(seq, k .* collect(1.0:n)) for k in (1, 2)]
+
+    # global color scale: normalization with the minimum and maximum of all frames
+    fs, kw = ext._animation_setup(frames, :global)
+    @test !kw.normalize
+    @test minimum(fs[1].values) ≈ 0 atol = 1e-8
+    @test maximum(fs[2].values) ≈ 1 atol = 1e-8
+    @test maximum(fs[1].values) ≈ (n - 1) / (2n - 1) atol = 1e-8
+    @test kw.clims == extrema(vcat(fs[1].values, fs[2].values))
+    @test fs[1].μ == frames[1].μ
+    _, kw = ext._animation_setup(frames, :global; normalize = false)
+    @test kw.clims == (1.0, 2.0 * n)
+    _, kw = ext._animation_setup(frames, :global; normalize = false, clims = (0, 5))
+    @test kw.clims == (0, 5)
+    fs, kw = ext._animation_setup(frames, :frame)
+    @test fs === frames && kw.normalize && isnothing(kw.clims)
+
+    @test animation(frames; colorbar_title = "value") isa CairoMakie.Makie.VideoStream
+    # slider: with the same color scale in both frames (global, or given limits), only the
+    # colors are updated (same axis); otherwise, the frame is drawn again
+    for (kw, same_axis) in (
+        ((; color_normalization = :global), true),
+        ((; color_normalization = :frame, normalize = false, clims = (0, 2n)), true),
+        ((; color_normalization = :frame, normalize = false), false),
+    )
+        fig = animation(frames; interactive = true, kw...)
+        ax = only(filter(b -> b isa CairoMakie.Axis, fig.content))
+        c1 = copy(ax.scene.plots[2].color[])
+        CairoMakie.set_close_to!(only(filter(b -> b isa CairoMakie.Slider, fig.content)), 2)
+        ax2 = only(filter(b -> b isa CairoMakie.Axis, fig.content))
+        @test (ax2 === ax) == same_axis
+        @test ax2.scene.plots[2].color[] != c1
+    end
+    # different helices: drawn again
+    fig = animation([frames[1], helical_wheel(reverse(seq), collect(1.0:n))]; interactive = true)
+    ax = only(filter(b -> b isa CairoMakie.Axis, fig.content))
+    CairoMakie.set_close_to!(only(filter(b -> b isa CairoMakie.Slider, fig.content)), 2)
+    @test only(filter(b -> b isa CairoMakie.Axis, fig.content)) !== ax
+    @test_throws ArgumentError animation(frames; residue_numbers = :first)
 end
