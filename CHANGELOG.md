@@ -12,6 +12,7 @@ PDBTools.jl Changelog
 
 Version 4.5.1-DEV
 ------------- 
+- ![INFO][badge-info] The `Accessibility` model, the default of `transfer_free_energy` and `mvalue`, is now published ([Protein Science, 2027](https://doi.org/10.1002/pro.70903)), and is no longer marked as experimental in the documentation.
 
 Version 4.5.0
 ------------- 

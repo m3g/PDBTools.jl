@@ -94,7 +94,7 @@ _radii_of_model(::Type{<:MValueModel}) = CreamerUnitedAtomRadii
     transfer_free_energy(atoms::AbstractVector{<:PDBTools.Atom}, cosolvent::AbstractString; kargs...)
 
 Calculates the transfer free energy (in 1M solution, in `kcal/mol`) using the Tanford transfer model,
-as implemented by Moeser and Horinek [1] or by Auton and Bolen [2,3].
+with the `Accessibility` model [1] (default), or as implemented by Moeser and Horinek [2] or by Auton and Bolen [3,4].
 
 # Positional Arguments
 
@@ -142,9 +142,10 @@ transfer_free_energy(prot, "urea")
 ```
 ## References
 
-1. https://doi.org/10.1021/jp409934q
-2. https://doi.org/10.1016/s0076-6879(07)28023-1
-3. https://www.pnas.org/doi/10.1073/pnas.0706251104
+1. https://doi.org/10.1002/pro.70903
+2. https://doi.org/10.1021/jp409934q
+3. https://doi.org/10.1016/s0076-6879(07)28023-1
+4. https://www.pnas.org/doi/10.1073/pnas.0706251104
 
 """
 function transfer_free_energy(
